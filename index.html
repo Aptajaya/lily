@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Interactive Generative Lily</title>
+  <title>Generative 3-Branch Tulips & Water Lily Pads</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -27,7 +27,7 @@
       bottom: 16px;
       left: 50%;
       transform: translateX(-50%);
-      color: rgba(255, 255, 255, 0.45);
+      color: rgba(255, 255, 255, 0.48);
       font-size: 12px;
       letter-spacing: 0.4px;
       pointer-events: none;
@@ -35,7 +35,7 @@
       background: rgba(255, 255, 255, 0.04);
       padding: 6px 14px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.09);
       white-space: nowrap;
     }
   </style>
@@ -56,18 +56,18 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// --- State Kamera & Interaksi Kursor ---
+// --- State Kamera & Kontrol Kursor ---
+const DEFAULT_ROT_X = 0.28; // Miring sedikit dari atas agar daun lili air terlihat jelas
 const cam = {
-  rotY: 0, targetRotY: 0,
-  rotX: 0, targetRotX: 0,
+  rotY: -0.15, targetRotY: -0.15,
+  rotX: DEFAULT_ROT_X, targetRotX: DEFAULT_ROT_X,
   zoom: 1, targetZoom: 1,
   panX: 0, targetPanX: 0,
   panY: 0, targetPanY: 0,
   mouseX: 0, mouseY: 0,
   isDragging: false,
   isPanning: false,
-  lastX: 0, lastY: 0,
-  lastInteract: 0
+  lastX: 0, lastY: 0
 };
 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -77,11 +77,9 @@ canvas.addEventListener('mousedown', e => {
   cam.isPanning = e.button === 2 || e.shiftKey;
   cam.lastX = e.clientX;
   cam.lastY = e.clientY;
-  cam.lastInteract = performance.now();
 });
 
 window.addEventListener('mousemove', e => {
-  // Normalisasi posisi kursor (-1 s/d 1) untuk efek parallax halus
   cam.mouseX = (e.clientX / W) * 2 - 1;
   cam.mouseY = (e.clientY / H) * 2 - 1;
 
@@ -90,14 +88,13 @@ window.addEventListener('mousemove', e => {
   const dy = e.clientY - cam.lastY;
   cam.lastX = e.clientX;
   cam.lastY = e.clientY;
-  cam.lastInteract = performance.now();
 
   if (cam.isPanning) {
     cam.targetPanX += dx;
     cam.targetPanY += dy;
   } else {
     cam.targetRotY += dx * 0.007;
-    cam.targetRotX = Math.max(-1.45, Math.min(1.45, cam.targetRotX + dy * 0.007));
+    cam.targetRotX = Math.max(-1.35, Math.min(1.45, cam.targetRotX + dy * 0.007));
   }
 });
 
@@ -109,22 +106,20 @@ window.addEventListener('mouseup', () => {
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   const factor = e.deltaY < 0 ? 1.12 : 0.89;
-  cam.targetZoom = Math.max(0.45, Math.min(4.0, cam.targetZoom * factor));
-  cam.lastInteract = performance.now();
+  cam.targetZoom = Math.max(0.45, Math.min(4.2, cam.targetZoom * factor));
 }, { passive: false });
 
 canvas.addEventListener('dblclick', () => {
-  cam.targetRotY = 0;
-  cam.targetRotX = 0;
+  cam.targetRotY = -0.15;
+  cam.targetRotX = DEFAULT_ROT_X;
   cam.targetZoom = 1;
   cam.targetPanX = 0;
   cam.targetPanY = 0;
 });
 
-// --- Dukungan Touch (HP / Trackpad) ---
+// --- Dukungan Layar Sentuh (HP / Trackpad) ---
 let pinchDist = 0;
 canvas.addEventListener('touchstart', e => {
-  cam.lastInteract = performance.now();
   if (e.touches.length === 1) {
     cam.isDragging = true;
     cam.lastX = e.touches[0].clientX;
@@ -140,21 +135,20 @@ canvas.addEventListener('touchstart', e => {
 
 canvas.addEventListener('touchmove', e => {
   e.preventDefault();
-  cam.lastInteract = performance.now();
   if (e.touches.length === 1 && cam.isDragging) {
     const dx = e.touches[0].clientX - cam.lastX;
     const dy = e.touches[0].clientY - cam.lastY;
     cam.lastX = e.touches[0].clientX;
     cam.lastY = e.touches[0].clientY;
     cam.targetRotY += dx * 0.008;
-    cam.targetRotX = Math.max(-1.45, Math.min(1.45, cam.targetRotX + dy * 0.008));
+    cam.targetRotX = Math.max(-1.35, Math.min(1.45, cam.targetRotX + dy * 0.008));
   } else if (e.touches.length === 2) {
     const newDist = Math.hypot(
       e.touches[0].clientX - e.touches[1].clientX,
       e.touches[0].clientY - e.touches[1].clientY
     );
     if (pinchDist > 0) {
-      cam.targetZoom = Math.max(0.45, Math.min(4.0, cam.targetZoom * (newDist / pinchDist)));
+      cam.targetZoom = Math.max(0.45, Math.min(4.2, cam.targetZoom * (newDist / pinchDist)));
     }
     pinchDist = newDist;
   }
@@ -165,7 +159,7 @@ canvas.addEventListener('touchend', () => {
   pinchDist = 0;
 });
 
-// --- Geometri Partikel Bunga Lili ---
+// --- Utilitas Matematika & Partikel ---
 const pts = [];
 const surfSamples = [];
 const conns = [];
@@ -183,174 +177,319 @@ const cross = (a, b) => [
 
 function basis(dir) {
   const f = norm(dir);
-  const up = Math.abs(f[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const up = Math.abs(f[1]) > 0.92 ? [1, 0, 0] : [0, 1, 0];
   const r = norm(cross(up, f));
   const u = cross(f, r);
   return { f, r, u };
 }
 
-function put(x, y, z, col, size = 1.3, alpha = 0.85, sample = false) {
+function put(x, y, z, col, size = 1.25, alpha = 0.85, sample = false) {
   pts.push({ x, y, z, col, size, alpha });
-  if (sample && Math.random() < 0.25) surfSamples.push([x, y, z]);
+  if (sample && Math.random() < 0.22) surfSamples.push([x, y, z]);
 }
 
-function addStem(top, bottom, count = 900) {
+function quadBezier(p0, p1, p2, t) {
+  const m = 1 - t;
+  return [
+    m * m * p0[0] + 2 * m * t * p1[0] + t * t * p2[0],
+    m * m * p0[1] + 2 * m * t * p1[1] + t * t * p2[1],
+    m * m * p0[2] + 2 * m * t * p1[2] + t * t * p2[2]
+  ];
+}
+
+// Batang melengkung halus menggunakan kurva Bezier kuadratik
+function addBezierStem(p0, p1, p2, rBase = 0.028, rTip = 0.017, count = 850) {
   for (let i = 0; i < count; i++) {
     const t = i / count;
-    const bend = Math.sin(t * Math.PI) * 0.12;
-    const cx = top[0] * (1 - t) + bottom[0] * t + bend;
-    const cy = top[1] * (1 - t) + bottom[1] * t;
-    const cz = top[2] * (1 - t) + bottom[2] * t;
+    const pos = quadBezier(p0, p1, p2, t);
+    const tang = norm([
+      2 * (1 - t) * (p1[0] - p0[0]) + 2 * t * (p2[0] - p1[0]),
+      2 * (1 - t) * (p1[1] - p0[1]) + 2 * t * (p2[1] - p1[1]),
+      2 * (1 - t) * (p1[2] - p0[2]) + 2 * t * (p2[2] - p1[2])
+    ]);
+    const { r, u } = basis(tang);
     const ang = rand(0, Math.PI * 2);
-    const rad = rand(0, 0.022);
-    const g = Math.floor(rand(90, 160));
-    put(
-      cx + Math.cos(ang) * rad,
-      cy,
-      cz + Math.sin(ang) * rad,
-      `rgb(${Math.floor(g * 0.45)}, ${g}, ${Math.floor(g * 0.25)})`,
-      1.2,
-      0.75
-    );
+    const rad = rand(0.35, 1) * (rBase * (1 - t) + rTip * t);
+
+    const x = pos[0] + (r[0] * Math.cos(ang) + u[0] * Math.sin(ang)) * rad;
+    const y = pos[1] + (r[1] * Math.cos(ang) + u[1] * Math.sin(ang)) * rad;
+    const z = pos[2] + (r[2] * Math.cos(ang) + u[2] * Math.sin(ang)) * rad;
+
+    const g = Math.floor(rand(105, 175) * (0.75 + 0.25 * t));
+    put(x, y, z, `rgb(${Math.floor(g * 0.36)}, ${g}, ${Math.floor(g * 0.38)})`, 1.2, 0.8);
   }
 }
 
-function addLeaf(base, dir, len = 0.7, width = 0.16) {
+// Daun tulip ramping yang memeluk batang bagian bawah
+function addTulipLeaf(base, dir, len = 0.65, width = 0.11) {
   const { f, r, u } = basis(dir);
-  for (let i = 0; i < 1400; i++) {
-    const t = Math.pow(Math.random(), 0.8);
+  for (let i = 0; i < 850; i++) {
+    const t = Math.pow(Math.random(), 0.82);
     const s = rand(-1, 1);
-    const w = Math.sin(t * Math.PI) * width * (1 - t * 0.3);
-    const droop = -t * t * 0.25;
-    const x = base[0] + f[0] * t * len + r[0] * s * w + u[0] * droop;
-    const y = base[1] + f[1] * t * len + r[1] * s * w + u[1] * droop;
-    const z = base[2] + f[2] * t * len + r[2] * s * w + u[2] * droop;
-    const shade = 0.6 + 0.4 * (1 - Math.abs(s));
-    const g = Math.floor(rand(110, 185) * shade);
-    put(x, y, z, `rgb(${Math.floor(g * 0.5)}, ${g}, ${Math.floor(g * 0.2)})`, 1.2, 0.8);
+    const w = Math.sin(Math.pow(t, 0.72) * Math.PI) * width;
+    const arch = Math.sin(t * Math.PI * 0.85) * 0.08 - t * t * 0.14;
+    const cup = (1 - s * s) * 0.022;
+
+    const x = base[0] + f[0] * t * len + r[0] * s * w + u[0] * (arch + cup);
+    const y = base[1] + f[1] * t * len + r[1] * s * w + u[1] * (arch + cup);
+    const z = base[2] + f[2] * t * len + r[2] * s * w + u[2] * (arch + cup);
+
+    const edge = Math.abs(s) > 0.92;
+    const g = Math.floor(rand(115, 190) * (0.65 + 0.35 * t));
+    const col = edge
+      ? `rgb(${Math.floor(g * 0.65)}, ${Math.min(255, g + 35)}, ${Math.floor(g * 0.65)})`
+      : `rgb(${Math.floor(g * 0.32)}, ${g}, ${Math.floor(g * 0.42)})`;
+    put(x, y, z, col, 1.15, edge ? 0.72 : 0.82);
   }
 }
 
-function addLily(center, dir, scale = 1.0, isBud = false) {
+// Bunga Tulip (6 kelopak cawan berlapis 3 dalam + 3 luar + putik & benang sari)
+function addTulip(center, dir, scale = 1.0, palette = 'rose') {
   const { f, r, u } = basis(dir);
-  const petals = isBud ? 4 : 6;
-  const perPetal = isBud ? 1400 : 2400;
+  const petals = 6;
+  const perPetal = 1350;
 
   for (let p = 0; p < petals; p++) {
-    const theta = (p / petals) * Math.PI * 2 + (p % 2) * 0.08;
-    const pr = [
-      r[0] * Math.cos(theta) + u[0] * Math.sin(theta),
-      r[1] * Math.cos(theta) + u[1] * Math.sin(theta),
-      r[2] * Math.cos(theta) + u[2] * Math.sin(theta)
-    ];
-    const pu = cross(f, pr);
+    const isOuter = p % 2 === 0;
+    const theta = (p / petals) * Math.PI * 2 + (isOuter ? 0 : 0.05);
 
     for (let i = 0; i < perPetal; i++) {
-      const t = Math.pow(Math.random(), 0.72);
+      const t = Math.pow(Math.random(), 0.78);
       const s = rand(-1, 1);
       const edgeDist = Math.abs(s);
 
-      const pLen = (isBud ? 0.52 : 0.72) * scale;
-      const pWid = (isBud ? 0.13 : 0.24) * scale * Math.sin(Math.pow(t, 0.75) * Math.PI);
+      // Profil cawan khas bunga tulip
+      const cupBase = 0.032 + 0.235 * Math.sin(Math.pow(t, 0.7) * Math.PI * 0.86);
+      const layerOffset = isOuter ? 0.022 : 0.0;
+      const spoon = (1 - s * s) * 0.038 * Math.sin(t * Math.PI);
+      const tipFlare = Math.pow(t, 3.6) * (isOuter ? 0.055 : 0.028);
 
-      const openAngle = isBud ? 0.22 * Math.sin(t * Math.PI) : Math.pow(t, 1.35) * 0.85;
-      const curlBack = isBud ? 0 : Math.max(0, t - 0.65) * 0.45;
-      const wave = Math.sin(t * 14) * 0.015 * edgeDist;
+      // Lebar sudut kelopak menyempit halus di pangkal dan ujung
+      const angHalf = (0.64 * Math.sin(Math.pow(t, 0.65) * Math.PI) + 0.08 * (1 - t));
+      const phi = theta + s * angHalf;
 
-      const forward = (t * Math.cos(openAngle) - curlBack) * pLen;
-      const outward = (t * Math.sin(openAngle) + Math.sin(t * Math.PI) * 0.12) * pLen;
-      const lateral = s * pWid + wave;
+      // Efek pendar halus di tepi & ujung kelopak
+      const isEdge = (edgeDist > 0.9 || t > 0.94) && Math.random() < 0.6;
+      const fuzz = isEdge ? rand(0.008, 0.032) : 0;
 
-      const isEdge = edgeDist > 0.88 && Math.random() < 0.55;
-      const fuzz = isEdge ? rand(0.015, 0.055) * scale : 0;
+      const rad = (cupBase + layerOffset + spoon + tipFlare + fuzz) * scale;
+      const height = (0.58 * Math.pow(t, 0.92) + (isOuter ? -0.015 : 0.015) * t) * scale;
 
-      const x = center[0] + f[0] * forward + pr[0] * (outward + fuzz) + pu[0] * lateral;
-      const y = center[1] + f[1] * forward + pr[1] * (outward + fuzz) + pu[1] * lateral;
-      const z = center[2] + f[2] * forward + pr[2] * (outward + fuzz) + pu[2] * lateral;
+      const radialDirX = r[0] * Math.cos(phi) + u[0] * Math.sin(phi);
+      const radialDirY = r[1] * Math.cos(phi) + u[1] * Math.sin(phi);
+      const radialDirZ = r[2] * Math.cos(phi) + u[2] * Math.sin(phi);
 
-      let col, alpha = 0.85, size = 1.25;
-      if (isBud) {
-        const g = Math.floor(rand(140, 210));
-        col = `rgb(${Math.floor(g * 0.82)}, ${g}, ${Math.floor(g * 0.35)})`;
-      } else if (isEdge || edgeDist > 0.91) {
-        col = `rgb(255, ${Math.floor(rand(225, 255))}, ${Math.floor(rand(235, 255))})`;
+      const x = center[0] + f[0] * height + radialDirX * rad;
+      const y = center[1] + f[1] * height + radialDirY * rad;
+      const z = center[2] + f[2] * height + radialDirZ * rad;
+
+      // Pewarnaan gradasi tulip
+      let col, alpha = 0.86, size = 1.25;
+      if (isEdge) {
+        col = palette === 'coral'
+          ? `rgb(255, ${Math.floor(rand(225, 248))}, ${Math.floor(rand(205, 235))})`
+          : `rgb(255, ${Math.floor(rand(215, 245))}, ${Math.floor(rand(230, 255))})`;
         alpha = 0.65;
         size = 1.1;
-      } else if (t < 0.28 && edgeDist < 0.45) {
-        col = `rgb(${Math.floor(rand(190, 235))}, ${Math.floor(rand(215, 245))}, 65)`;
-      } else if (t < 0.72 && edgeDist < 0.65 && Math.random() < 0.08) {
-        col = `rgb(75, 10, 32)`;
-        size = 1.6;
+      } else if (t < 0.16) {
+        // Pangkal kelopak kuning-hijau hangat / ungu gelap
+        col = `rgb(${Math.floor(rand(190, 235))}, ${Math.floor(rand(175, 215))}, ${Math.floor(rand(65, 110))})`;
       } else {
-        const intense = 1 - edgeDist * 0.45;
-        const R = Math.floor(rand(205, 255) * intense);
-        const G = Math.floor(rand(20, 75) * intense);
-        const B = Math.floor(rand(85, 145) * intense);
-        col = `rgb(${R}, ${G}, ${B})`;
+        const vein = Math.sin(s * 14) * 0.07;
+        const glow = Math.min(1, t * 0.9 + vein);
+        let R, G, B;
+        if (palette === 'crimson') {
+          R = Math.floor(rand(195, 255) * (0.75 + 0.25 * glow));
+          G = Math.floor(rand(20, 70) + glow * 95);
+          B = Math.floor(rand(55, 110) + glow * 80);
+        } else if (palette === 'coral') {
+          R = Math.floor(rand(225, 255));
+          G = Math.floor(rand(55, 105) + glow * 105);
+          B = Math.floor(rand(65, 115) + glow * 75);
+        } else {
+          // Rose magenta ke putih lembut di ujung
+          R = Math.floor(rand(210, 255));
+          G = Math.floor(rand(35, 90) + glow * 120);
+          B = Math.floor(rand(110, 165) + glow * 75);
+        }
+        col = `rgb(${Math.min(255, R)}, ${Math.min(255, G)}, ${Math.min(255, B)})`;
       }
 
-      put(x, y, z, col, size, alpha, !isEdge);
+      put(x, y, z, col, size, alpha, !isEdge && t > 0.25);
     }
   }
 
-  if (!isBud) {
-    for (let s = 0; s < 6; s++) {
-      const ang = (s / 6) * Math.PI * 2 + 0.3;
-      const sr = [
-        r[0] * Math.cos(ang) + u[0] * Math.sin(ang),
-        r[1] * Math.cos(ang) + u[1] * Math.sin(ang),
-        r[2] * Math.cos(ang) + u[2] * Math.sin(ang)
-      ];
-      for (let i = 0; i < 120; i++) {
-        const t = i / 120;
-        const spread = Math.sin(t * Math.PI * 0.7) * 0.16 * scale;
-        const dist = t * 0.48 * scale;
-        const x = center[0] + f[0] * dist + sr[0] * spread;
-        const y = center[1] + f[1] * dist + sr[1] * spread;
-        const z = center[2] + f[2] * dist + sr[2] * spread;
-        const isTip = t > 0.88;
-        put(
-          x + (isTip ? rand(-0.015, 0.015) : 0),
-          y + (isTip ? rand(-0.015, 0.015) : 0),
-          z + (isTip ? rand(-0.015, 0.015) : 0),
-          isTip ? 'rgb(215, 125, 25)' : 'rgb(210, 230, 120)',
-          isTip ? 1.8 : 1.1,
-          0.9
-        );
-      }
+  // Benang sari & putik di dalam cawan tulip
+  for (let s = 0; s < 6; s++) {
+    const ang = (s / 6) * Math.PI * 2 + 0.25;
+    const rx = r[0] * Math.cos(ang) + u[0] * Math.sin(ang);
+    const ry = r[1] * Math.cos(ang) + u[1] * Math.sin(ang);
+    const rz = r[2] * Math.cos(ang) + u[2] * Math.sin(ang);
+    for (let i = 0; i < 65; i++) {
+      const t = i / 65;
+      const dist = (0.08 + t * 0.26) * scale;
+      const spread = (0.025 + Math.sin(t * Math.PI * 0.8) * 0.055) * scale;
+      const isAnther = t > 0.72;
+      put(
+        center[0] + f[0] * dist + rx * spread + (isAnther ? rand(-0.008, 0.008) : 0),
+        center[1] + f[1] * dist + ry * spread + (isAnther ? rand(-0.008, 0.008) : 0),
+        center[2] + f[2] * dist + rz * spread + (isAnther ? rand(-0.008, 0.008) : 0),
+        isAnther ? 'rgb(255, 205, 65)' : 'rgb(185, 215, 115)',
+        isAnther ? 1.65 : 1.1,
+        0.92
+      );
+    }
+  }
+}
+
+// Daun Lili Air (Water Lily Pad) dengan lekukan V khas & urat menjari
+function addLilyPad(center, radius, notchAngle = 0, count = 1750) {
+  const notchHalf = 0.24; // Sudut belahan V
+  const tiltX = rand(-0.03, 0.03);
+  const tiltZ = rand(-0.03, 0.03);
+
+  for (let i = 0; i < count; i++) {
+    // 18% partikel khusus untuk menajamkan tepi dan urat daun
+    const isRimParticle = i < count * 0.14;
+    const isVeinParticle = !isRimParticle && i < count * 0.34;
+
+    const rNorm = isRimParticle ? rand(0.94, 1.0) : Math.sqrt(Math.random());
+    let ang;
+    if (isVeinParticle) {
+      const veinCount = 11;
+      const idx = Math.floor(Math.random() * veinCount);
+      const span = Math.PI * 2 - notchHalf * 2;
+      ang = notchAngle + notchHalf + ((idx + 0.5) / veinCount) * span + rand(-0.025, 0.025);
+    } else {
+      ang = notchAngle + notchHalf + Math.random() * (Math.PI * 2 - notchHalf * 2);
+    }
+
+    // Gelombang alami tepi daun lili air
+    const edgeWave = 1 + 0.028 * Math.sin(ang * 6) + 0.015 * Math.cos(ang * 11);
+    const rr = rNorm * radius * edgeWave;
+
+    // Tepi daun sedikit melengkung naik (upturned rim)
+    const rimLift = Math.pow(Math.max(0, (rNorm - 0.8) / 0.2), 2) * 0.042 * radius;
+    const surfaceWave = Math.sin(rNorm * 6 + ang * 3) * 0.006 * radius;
+
+    const dx = Math.cos(ang) * rr;
+    const dz = Math.sin(ang) * rr;
+    const x = center[0] + dx;
+    const z = center[2] + dz;
+    const y = center[1] + rimLift + surfaceWave + dx * tiltX + dz * tiltZ;
+
+    let col, alpha = 0.84, size = 1.22;
+    if (isRimParticle) {
+      // Kilau hijau mint tipis di pinggir daun
+      col = `rgb(${Math.floor(rand(110, 165))}, ${Math.floor(rand(220, 255))}, ${Math.floor(rand(165, 210))})`;
+      alpha = 0.72;
+      size = 1.15;
+    } else if (isVeinParticle) {
+      // Urat daun menjari lebih terang
+      col = `rgb(${Math.floor(rand(95, 145))}, ${Math.floor(rand(195, 235))}, ${Math.floor(rand(105, 145))})`;
+      alpha = 0.9;
+      size = 1.3;
+    } else {
+      // Gradasi hijau zamrud ke hijau tua dekat pusat daun
+      const shade = 0.52 + 0.48 * rNorm;
+      const R = Math.floor(rand(20, 58) * shade);
+      const G = Math.floor(rand(115, 185) * shade);
+      const B = Math.floor(rand(65, 115) * shade);
+      col = `rgb(${R}, ${G}, ${B})`;
+    }
+
+    put(x, y, z, col, size, alpha, false);
+  }
+}
+
+// Riak air lembut di permukaan sekitar daun lili air
+function addWaterRipples(yLevel) {
+  const rings = [
+    { cx: 0.0,  cz: 0.0,  r: 0.28, count: 140 },
+    { cx: 0.0,  cz: 0.0,  r: 0.52, count: 180 },
+    { cx: -0.45, cz: 0.22, r: 0.55, count: 160 },
+    { cx: 0.48,  cz: 0.16, r: 0.50, count: 150 },
+    { cx: 0.05,  cz: -0.42, r: 0.56, count: 160 },
+    { cx: 0.0,  cz: 0.0,  r: 1.18, count: 280 }
+  ];
+
+  for (const ring of rings) {
+    for (let i = 0; i < ring.count; i++) {
+      const ang = (i / ring.count) * Math.PI * 2 + rand(-0.04, 0.04);
+      if (Math.sin(ang * 3 + ring.r * 5) < -0.55) continue; // Putus-putus alami
+      const rr = ring.r + rand(-0.015, 0.015);
+      const x = ring.cx + Math.cos(ang) * rr;
+      const z = ring.cz + Math.sin(ang) * rr;
+      put(x, yLevel - 0.012, z, 'rgb(95, 195, 190)', 1.05, rand(0.16, 0.34), false);
     }
   }
 }
 
 function buildScene() {
-  const flowers = [
-    { c: [-0.42, 0.55, 0.05], a: [-0.35, 0.25, 0.90], s: 1.05, bud: false },
-    { c: [0.45, 0.22, 0.15],  a: [0.32, 0.08, 0.94],  s: 1.05, bud: false },
-    { c: [-0.35, -0.45, 0.1], a: [-0.25, -0.35, 0.90], s: 0.98, bud: false },
-    { c: [0.22, 0.82, -0.15], a: [0.15, 0.85, 0.45],  s: 0.72, bud: true },
-    { c: [0.48, -0.45, -0.1], a: [0.45, -0.65, 0.55], s: 0.68, bud: true }
+  const waterY = -0.82;
+  const fork = [0.0, -0.34, 0.0];
+
+  // Batang utama muncul dari permukaan air menuju titik percabangan
+  addBezierStem([0.0, waterY, 0.02], [0.02, -0.58, 0.01], fork, 0.036, 0.028, 520);
+
+  // 3 Cabang Tulip (Kiri, Tengah Tinggi, Kanan)
+  const branches = [
+    {
+      ctrl: [-0.36, 0.04, 0.08],
+      tip:  [-0.50, 0.38, 0.14],
+      scale: 0.96,
+      palette: 'coral'
+    },
+    {
+      ctrl: [0.04, 0.18, -0.08],
+      tip:  [0.01, 0.58, -0.05],
+      scale: 1.08,
+      palette: 'rose'
+    },
+    {
+      ctrl: [0.38, 0.0, 0.12],
+      tip:  [0.52, 0.30, 0.16],
+      scale: 0.94,
+      palette: 'crimson'
+    }
   ];
 
-  for (const fl of flowers) {
-    const dir = norm(fl.a);
-    const back = [fl.c[0] - dir[0] * 0.35, fl.c[1] - dir[1] * 0.35, fl.c[2] - dir[2] * 0.35];
-    addStem(back, [0.02, -1.35, -0.25]);
-    addLily(fl.c, dir, fl.s, fl.bud);
+  for (const b of branches) {
+    addBezierStem(fork, b.ctrl, b.tip, 0.026, 0.016, 820);
+    // Arah bunga mengikuti arah lengkungan ujung tangkai secara alami
+    const tipDir = norm([
+      b.tip[0] - b.ctrl[0],
+      b.tip[1] - b.ctrl[1],
+      b.tip[2] - b.ctrl[2]
+    ]);
+    addTulip(b.tip, tipDir, b.scale, b.palette);
   }
 
-  addLeaf([0.05, 0.45, -0.2], [0.2, 0.85, 0.2], 0.75, 0.15);
-  addLeaf([-0.15, -0.25, -0.15], [-0.55, 0.1, 0.3], 0.7, 0.15);
-  addLeaf([0.1, -0.55, -0.15], [0.45, -0.25, 0.3], 0.68, 0.14);
+  // Daun tulip ramping di sekitar percabangan bawah
+  addTulipLeaf([0.0, -0.58, 0.02], [-0.48, 0.82, 0.32], 0.68, 0.11);
+  addTulipLeaf([0.0, -0.54, -0.02], [0.52, 0.78, -0.25], 0.64, 0.105);
+  addTulipLeaf([0.0, -0.62, 0.04], [0.12, 0.75, 0.65], 0.56, 0.095);
 
+  // 5 Daun Lili Air (Water Lily Pads) mengapung mengelilingi pangkal batang
+  addLilyPad([-0.46, waterY, 0.24],  0.42, 0.45,  1850);
+  addLilyPad([0.48,  waterY, 0.18],  0.38, 2.55,  1750);
+  addLilyPad([0.06,  waterY, -0.44], 0.44, -1.35, 1900);
+  addLilyPad([-0.52, waterY, -0.34], 0.28, -0.45, 1250);
+  addLilyPad([0.42,  waterY, -0.38], 0.26, 3.85,  1200);
+
+  // Riak air tipis di sekitar daun lili air
+  addWaterRipples(waterY);
+
+  // Jaring garis halus antar kelopak tulip (gaya generative web)
   let guard = 0;
-  while (conns.length < 1800 && guard++ < 80000) {
+  while (conns.length < 1500 && guard++ < 70000) {
     const a = surfSamples[Math.floor(Math.random() * surfSamples.length)];
     const b = surfSamples[Math.floor(Math.random() * surfSamples.length)];
     if (!a || !b) break;
     const dy = Math.abs(a[1] - b[1]);
     const dist = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    if (dy < 0.045 && dist > 0.25 && dist < 1.15) {
-      conns.push([a, b, rand(0.03, 0.11)]);
+    if (dy < 0.055 && dist > 0.22 && dist < 1.15) {
+      conns.push([a, b, rand(0.025, 0.095)]);
     }
   }
 }
@@ -366,12 +505,12 @@ function project(x, y, z, rotY, rotX) {
   const y2 = y * cx - z1 * sx;
   const z2 = y * sx + z1 * cx;
 
-  const fov = 3.2;
+  const fov = 3.3;
   const dist = fov - z2;
   if (dist < 0.35) return null;
 
   const persp = fov / dist;
-  const scale = Math.min(W, H) * 0.44 * cam.zoom * persp;
+  const scale = Math.min(W, H) * 0.42 * cam.zoom * persp;
   return {
     px: W * 0.5 + cam.panX + x1 * scale,
     py: H * 0.52 + cam.panY - y2 * scale,
@@ -390,30 +529,28 @@ function render(now) {
   cam.panX += (cam.targetPanX - cam.panX) * 0.1;
   cam.panY += (cam.targetPanY - cam.panY) * 0.1;
 
-  // Ayunan lembut + efek parallax kecil mengikuti kursor
-  const idleSwayY = Math.sin(t * 0.8) * 0.06 + cam.mouseX * 0.08;
-  const idleSwayX = Math.cos(t * 0.6) * 0.03 + cam.mouseY * 0.05;
-  const finalRotY = cam.rotY + idleSwayY;
-  const finalRotX = cam.rotX + idleSwayX;
+  // Ayunan alami + parallax lembut mengikuti posisi kursor
+  const finalRotY = cam.rotY + Math.sin(t * 0.75) * 0.05 + cam.mouseX * 0.07;
+  const finalRotX = cam.rotX + Math.cos(t * 0.55) * 0.025 + cam.mouseY * 0.045;
 
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
 
-  // Gambar garis jaring halus
+  // Gambar garis jaring halus di belakang bunga
   ctx.lineWidth = 0.6;
   for (let i = 0; i < conns.length; i++) {
     const [a, b, alpha] = conns[i];
     const p1 = project(a[0], a[1], a[2], finalRotY, finalRotX);
     const p2 = project(b[0], b[1], b[2], finalRotY, finalRotX);
     if (!p1 || !p2) continue;
-    ctx.strokeStyle = `rgba(225, 225, 220, ${alpha})`;
+    ctx.strokeStyle = `rgba(245, 225, 230, ${alpha})`;
     ctx.beginPath();
     ctx.moveTo(p1.px, p1.py);
     ctx.lineTo(p2.px, p2.py);
     ctx.stroke();
   }
 
-  // Gambar partikel bunga
+  // Gambar seluruh partikel bunga, batang, daun lili air, dan riak
   const sizeBoost = Math.sqrt(cam.zoom);
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
